@@ -100,6 +100,24 @@ body.admin_page_rakkor-editor #wpbody-content {
   vertical-align: bottom;
 }
 
+.rk-title-input {
+  background: var(--rk-bg-dark);
+  border: 1px solid var(--rk-border);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  width: 210px;
+  max-width: 28vw;
+  font-family: inherit;
+}
+
+.rk-title-input:focus {
+  outline: none;
+  border-color: var(--rk-accent);
+}
+
 .rk-viewport-bar {
   display: flex;
   align-items: center;

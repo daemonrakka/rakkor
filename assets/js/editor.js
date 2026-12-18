@@ -502,20 +502,26 @@
   }
 
   // =========================================================================
-  // SAVE TO WORDPRESS REST API
+  // SAVE TO WORDPRESS REST API (DRAFT OR PUBLISH + TITLE)
   // =========================================================================
-  async function saveToWordPress() {
-    const btn = document.getElementById('btnSave');
+  async function saveToWordPress(targetStatus) {
+    const btnPublish = document.getElementById('btnSave');
+    const btnDraft = document.getElementById('btnSaveDraft');
+    const titleInput = document.getElementById('rkPostTitle');
     const enabledToggle = document.getElementById('rkEnabledToggle');
+    const viewLink = document.getElementById('btnViewPage');
+
     const enabled = enabledToggle ? enabledToggle.checked : true;
+    const title = titleInput ? titleInput.value.trim() : (cfg.postTitle || '');
 
     if (!cfg.restUrl) {
       showToast('Endpoint REST introuvable', true);
       return;
     }
 
-    btn.disabled = true;
-    btn.textContent = 'Enregistrement…';
+    if (btnPublish) btnPublish.disabled = true;
+    if (btnDraft) btnDraft.disabled = true;
+
     try {
       const resp = await fetch(cfg.restUrl, {
         method: 'POST',
@@ -523,7 +529,12 @@
           'Content-Type': 'application/json',
           'X-WP-Nonce': cfg.nonce || '',
         },
-        body: JSON.stringify({ layout, enabled }),
+        body: JSON.stringify({
+          layout,
+          enabled,
+          title,
+          status: targetStatus,
+        }),
       });
       const data = await resp.json();
       if (!resp.ok) {
@@ -533,12 +544,18 @@
         layout = data.layout;
         renderAll();
       }
-      showToast('Page enregistrée dans WordPress ✓');
+      if (data.viewUrl && viewLink) {
+        viewLink.href = data.viewUrl;
+      }
+      if (data.postStatus === 'publish' && btnPublish) {
+        btnPublish.textContent = 'Mettre à jour';
+      }
+      showToast(targetStatus === 'publish' ? 'Publié / Mis à jour ✓' : 'Brouillon enregistré ✓');
     } catch (err) {
       showToast('Erreur : ' + err.message, true);
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Enregistrer';
+      if (btnPublish) btnPublish.disabled = false;
+      if (btnDraft) btnDraft.disabled = false;
     }
   }
 
@@ -567,7 +584,9 @@
     e.target.textContent = on ? 'Éditer' : 'Aperçu';
   };
 
-  document.getElementById('btnSave').onclick = saveToWordPress;
+  document.getElementById('btnSave').onclick = () => saveToWordPress('publish');
+  const btnDraftEl = document.getElementById('btnSaveDraft');
+  if (btnDraftEl) btnDraftEl.onclick = () => saveToWordPress('draft');
 
   document.getElementById('btnUndo').onclick = () => {
     if (historyIdx > 0) { historyIdx--; layout = JSON.parse(history[historyIdx]); selection = null; renderAll(); }
