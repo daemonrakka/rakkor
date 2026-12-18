@@ -1,0 +1,94 @@
+/* ==========================================================================
+   Rakkor Frontend Styles (Lightweight, Zero JS)
+   ========================================================================== */
+.rakkor-root {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rakkor-root *,
+.rakkor-root *::before,
+.rakkor-root *::after {
+  box-sizing: border-box;
+}
+
+.rk-section {
+  position: relative;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  isolation: isolate;
+}
+
+.rk-section.has-gradient-border::before,
+.rk-widget.has-gradient-border::before,
+.rk-btn-widget.has-gradient-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #F97316 0%, #FBBF24 50%, #EA580C 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.rk-columns {
+  display: grid;
+  gap: 20px;
+}
+
+.rk-columns--1 { grid-template-columns: 1fr; }
+.rk-columns--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rk-columns--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 768px) {
+  .rk-columns--2,
+  .rk-columns--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .rk-hide-mobile {
+    display: none !important;
+  }
+}
+
+.rk-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rk-widget {
+  position: relative;
+  isolation: isolate;
+}
+
+.rk-richtext p {
+  margin: 0 0 0.9em;
+}
+
+.rk-richtext p:last-child {
+  margin-bottom: 0;
+}
+
+.rk-btn-widget {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none !important;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
+  isolation: isolate;
+}
+
+.rk-btn-widget:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  box-shadow: 0 10px 24px -6px rgba(249, 115, 22, 0.65);
+}
