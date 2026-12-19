@@ -25,6 +25,8 @@
         return { id: uid('w'), type, content: { url: '', attachmentId: 0, alt: 'Image Rakkor', width: '100%' }, style: { ...baseStyle, borderRadius: '14px' }, advanced: baseAdv };
       case 'button':
         return { id: uid('w'), type, content: { text: 'Appel à l’action', url: '#', target: '_self', align: 'left' }, style: { ...baseStyle, color: '#FFFFFF', backgroundColor: '#F97316', borderRadius: '9999px', gradientBorder: true, padding: '12px 24px' }, advanced: baseAdv };
+      case 'posts_grid':
+        return { id: uid('w'), type, content: { count: 3, category: '', columns: 3 }, style: baseStyle, advanced: baseAdv };
       case 'spacer':
       default:
         return { id: uid('w'), type: 'spacer', content: { height: '24px', showDivider: true, dividerColor: '#F97316' }, style: baseStyle, advanced: baseAdv };
@@ -150,9 +152,38 @@
         return b;
       };
 
+      secEl.draggable = true;
+      secEl.addEventListener('dragstart', (e) => {
+        if (e.target !== secEl) return;
+        dragPayload = { source: 'section', fromIdx: sIdx };
+      });
+      secEl.addEventListener('dragover', (e) => {
+        if (dragPayload && dragPayload.source === 'section') {
+          e.preventDefault();
+          secEl.style.outline = '2px solid #F97316';
+        }
+      });
+      secEl.addEventListener('dragleave', () => {
+        if (dragPayload && dragPayload.source === 'section') secEl.style.outline = '';
+      });
+      secEl.addEventListener('drop', (e) => {
+        if (dragPayload && dragPayload.source === 'section') {
+          e.preventDefault();
+          secEl.style.outline = '';
+          const from = dragPayload.fromIdx;
+          if (from !== sIdx && from >= 0 && from < layout.sections.length) {
+            const [moved] = layout.sections.splice(from, 1);
+            layout.sections.splice(sIdx, 0, moved);
+            pushHistory();
+            renderAll();
+          }
+          dragPayload = null;
+        }
+      });
+
       const tb = document.createElement('div');
       tb.className = 'rk-section__toolbar';
-      tb.innerHTML = `<span style="color:#FBBF24;margin-right:4px;">Section (${sec.columnsCount} col)</span>`;
+      tb.innerHTML = `<span style="color:#FBBF24;margin-right:4px;cursor:grab;" title="Glisser pour réordonner">⋮⋮ Section (${sec.columnsCount} col)</span>`;
       tb.append(
         mkBtn('⚙', 'Configurer la section', () => { selection = { kind: 'section', sectionId: sec.id }; renderAll(); }),
         mkBtn('↑', 'Monter', () => { if (sIdx > 0) { [layout.sections[sIdx - 1], layout.sections[sIdx]] = [layout.sections[sIdx], layout.sections[sIdx - 1]]; pushHistory(); renderAll(); } }),
@@ -241,6 +272,14 @@
             inner.innerHTML = `<a href="${esc(w.content.url)}" onclick="return false;" class="rk-btn-widget ${w.style.gradientBorder ? 'has-gradient-border' : ''}" style="color:${esc(w.style.color)}; background:${esc(w.style.backgroundColor)}; border-radius:${esc(w.style.borderRadius)}; padding:${esc(w.style.padding)};">${esc(w.content.text)}</a>`;
           } else if (w.type === 'spacer') {
             inner.innerHTML = `<div style="height:${esc(w.content.height)}; display:flex; align-items:center;">${w.content.showDivider ? `<hr style="width:100%; border:none; border-top:2px solid ${esc(w.content.dividerColor)}; margin:0;" />` : ''}</div>`;
+          } else if (w.type === 'posts_grid') {
+            const cols = Math.max(1, Math.min(3, parseInt(w.content.columns, 10) || 3));
+            const catLabel = w.content.category ? `Catégorie : ${esc(w.content.category)}` : 'Toutes les catégories';
+            let previewCards = '';
+            for (let k = 0; k < cols; k++) {
+              previewCards += `<div style="padding:14px;border-radius:14px;background:rgba(16,11,34,0.55);border:1px solid rgba(249,115,22,0.55);"><div style="height:56px;border-radius:8px;background:linear-gradient(135deg,#4C1D95,#F97316);margin-bottom:8px;opacity:0.7;"></div><div style="font-weight:700;font-size:0.85rem;color:#fff;">Article #${k + 1}</div><div style="font-size:0.74rem;color:#CBD5E1;">Rendu dynamique WordPress</div></div>`;
+            }
+            inner.innerHTML = `<div style="font-size:0.76rem;color:#FBBF24;font-weight:700;margin-bottom:8px;">Grille d'articles (${esc(w.content.count)} max • ${catLabel})</div><div class="rk-columns rk-columns--${cols}">${previewCards}</div>`;
           }
 
           wEl.appendChild(inner);
@@ -301,6 +340,7 @@
         { type: 'image', icon: '🖼', label: 'Image' },
         { type: 'button', icon: '⬭', label: 'Bouton' },
         { type: 'spacer', icon: '↕', label: 'Espaceur' },
+        { type: 'posts_grid', icon: '▦', label: 'Articles' },
       ];
       const grid = document.getElementById('widgetGrid');
       widgets.forEach((item) => {
@@ -477,6 +517,13 @@
         addField('Hauteur (ex. 24px)', mkText(obj.content.height, (v) => obj.content.height = v));
         mkCheckbox('Afficher une ligne séparatrice', obj.content.showDivider, (v) => obj.content.showDivider = v);
         addField('Couleur du séparateur', mkColor(obj.content.dividerColor, (v) => obj.content.dividerColor = v));
+      } else if (obj.type === 'posts_grid') {
+        const catOpts = [['', 'Toutes les catégories']].concat(
+          (Array.isArray(cfg.categories) ? cfg.categories : []).map((c) => [c.slug, c.name])
+        );
+        addField('Catégorie à afficher', mkSelect(obj.content.category || '', catOpts, (v) => obj.content.category = v));
+        addField('Nombre d’articles (1 à 12)', mkText(obj.content.count || 3, (v) => obj.content.count = Math.max(1, Math.min(12, parseInt(v, 10) || 3)), 'number'));
+        addField('Colonnes', mkSelect(obj.content.columns || 3, [[1, '1 colonne'], [2, '2 colonnes'], [3, '3 colonnes']], (v) => obj.content.columns = parseInt(v, 10)));
       }
     } else if (activeTab === 'style') {
       if (obj.style.color !== undefined) addField('Couleur du texte', mkColor(obj.style.color, (v) => obj.style.color = v));

@@ -33,11 +33,23 @@ class Rakkor_Renderer {
 	 * Enqueue minimal CSS only on pages built with Rakkor (zero JS).
 	 */
 	public static function enqueue_frontend_styles() {
-		if ( ! is_singular() ) {
-			return;
+		$should_load = false;
+
+		if ( is_singular() ) {
+			$post_id = get_queried_object_id();
+			if ( $post_id && self::is_enabled( $post_id ) ) {
+				$should_load = true;
+			}
 		}
-		$post_id = get_queried_object_id();
-		if ( $post_id && self::is_enabled( $post_id ) ) {
+
+		if ( ! $should_load && is_front_page() ) {
+			$source_id = absint( get_theme_mod( 'lynxhub_home_rakkor_page', 0 ) );
+			if ( $source_id && self::is_enabled( $source_id ) ) {
+				$should_load = true;
+			}
+		}
+
+		if ( $should_load ) {
 			wp_enqueue_style(
 				'rakkor-frontend',
 				RAKKOR_PLUGIN_URL . 'assets/css/frontend.css',
@@ -45,6 +57,33 @@ class Rakkor_Renderer {
 				RAKKOR_VERSION
 			);
 		}
+	}
+
+	/**
+	 * Render a specific post's Rakkor layout directly (for theme templates).
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	public static function render_post( $post_id ) {
+		$post_id = absint( $post_id );
+		if ( ! $post_id || ! self::is_enabled( $post_id ) ) {
+			return '';
+		}
+
+		$raw = get_post_meta( $post_id, RAKKOR_META_LAYOUT, true );
+		if ( empty( $raw ) ) {
+			return '';
+		}
+
+		$decoded = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
+		$layout  = Rakkor_Sanitizer::sanitize_layout( $decoded );
+
+		if ( empty( $layout['sections'] ) ) {
+			return '';
+		}
+
+		return self::render_layout( $layout );
 	}
 
 	/**
@@ -59,23 +98,8 @@ class Rakkor_Renderer {
 		}
 
 		$post_id = get_the_ID();
-		if ( ! $post_id || ! self::is_enabled( $post_id ) ) {
-			return $content;
-		}
-
-		$raw = get_post_meta( $post_id, RAKKOR_META_LAYOUT, true );
-		if ( empty( $raw ) ) {
-			return $content;
-		}
-
-		$decoded = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
-		$layout  = Rakkor_Sanitizer::sanitize_layout( $decoded );
-
-		if ( empty( $layout['sections'] ) ) {
-			return $content;
-		}
-
-		return self::render_layout( $layout );
+		$html    = $post_id ? self::render_post( $post_id ) : '';
+		return '' !== $html ? $html : $content;
 	}
 
 	/**
@@ -237,6 +261,41 @@ class Rakkor_Renderer {
 					? '<hr style="' . esc_attr( 'width:100%;border:none;border-top:2px solid ' . $c['dividerColor'] . ';margin:0;' ) . '" />'
 					: '';
 				$inner    = '<div style="' . esc_attr( $sp_style ) . '">' . $hr . '</div>';
+				break;
+
+			case 'posts_grid':
+				$query_args = array(
+					'post_type'           => 'post',
+					'post_status'         => 'publish',
+					'posts_per_page'      => absint( $c['count'] ?? 3 ),
+					'ignore_sticky_posts' => true,
+				);
+				if ( ! empty( $c['category'] ) ) {
+					$query_args['category_name'] = sanitize_title( $c['category'] );
+				}
+				$q    = new WP_Query( $query_args );
+				$cols = max( 1, min( 3, absint( $c['columns'] ?? 3 ) ) );
+				$grid = '<div class="rk-posts-grid rk-columns rk-columns--' . $cols . '">';
+				if ( $q->have_posts() ) {
+					while ( $q->have_posts() ) {
+						$q->the_post();
+						$thumb = has_post_thumbnail() ? get_the_post_thumbnail( get_the_ID(), 'medium_large', array( 'loading' => 'lazy' ) ) : '';
+						$grid .= '<article class="rk-post-item has-gradient-border">';
+						if ( '' !== $thumb ) {
+							$grid .= '<a class="rk-post-item__media" href="' . esc_url( get_permalink() ) . '">' . $thumb . '</a>';
+						}
+						$grid .= '<div class="rk-post-item__body">';
+						$grid .= '<h3 class="rk-post-item__title"><a href="' . esc_url( get_permalink() ) . '">' . esc_html( get_the_title() ) . '</a></h3>';
+						$grid .= '<p class="rk-post-item__excerpt">' . esc_html( wp_trim_words( get_the_excerpt(), 18 ) ) . '</p>';
+						$grid .= '<a class="rk-post-item__more" href="' . esc_url( get_permalink() ) . '">' . esc_html__( 'Lire l’article →', 'rakkor' ) . '</a>';
+						$grid .= '</div></article>';
+					}
+					wp_reset_postdata();
+				} else {
+					$grid .= '<p style="margin:0;opacity:0.85;">' . esc_html__( 'Aucun article trouvé pour cette catégorie.', 'rakkor' ) . '</p>';
+				}
+				$grid .= '</div>';
+				$inner = $grid;
 				break;
 		}
 

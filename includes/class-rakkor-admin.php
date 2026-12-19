@@ -383,6 +383,17 @@ class Rakkor_Admin {
 
 		$layout = self::get_layout_for_editor( $post );
 
+		$raw_cats   = get_categories( array( 'hide_empty' => false ) );
+		$categories = array();
+		if ( is_array( $raw_cats ) ) {
+			foreach ( $raw_cats as $cat ) {
+				$categories[] = array(
+					'slug' => $cat->slug,
+					'name' => $cat->name,
+				);
+			}
+		}
+
 		wp_localize_script(
 			'rakkor-editor',
 			'rakkorEditorData',
@@ -396,6 +407,7 @@ class Rakkor_Admin {
 				'nonce'      => wp_create_nonce( 'wp_rest' ),
 				'enabled'    => Rakkor_Renderer::is_enabled( $post->ID ),
 				'layout'     => $layout,
+				'categories' => $categories,
 			)
 		);
 	}

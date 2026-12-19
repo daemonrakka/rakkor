@@ -3,7 +3,7 @@
  * Plugin Name: Rakkor
  * Plugin URI: https://lynxhub.cloud
  * Description: Constructeur de pages visuel (MVP modulaire) : éditeur plein écran drag & drop, import du contenu WordPress existant, stockage JSON structuré (_rakkor_layout) et rendu PHP pur sans JavaScript en frontend.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * Author: Lynxhub
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RAKKOR_VERSION', '1.1.0' );
+define( 'RAKKOR_VERSION', '1.2.0' );
 define( 'RAKKOR_PLUGIN_FILE', __FILE__ );
 define( 'RAKKOR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RAKKOR_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

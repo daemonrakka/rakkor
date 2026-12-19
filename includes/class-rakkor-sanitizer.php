@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Rakkor_Sanitizer {
 
-	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer' );
+	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer', 'posts_grid' );
 	const ALLOWED_TAGS    = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' );
 	const ALLOWED_ALIGNS  = array( 'left', 'center', 'right' );
 	const ALLOWED_TARGETS = array( '_self', '_blank' );
@@ -180,6 +180,14 @@ class Rakkor_Sanitizer {
 					'height'       => self::sanitize_css_length( $c['height'] ?? '24px', '24px' ),
 					'showDivider'  => ! empty( $c['showDivider'] ),
 					'dividerColor' => self::sanitize_css_color( $c['dividerColor'] ?? '#F97316', '#F97316' ),
+				);
+				break;
+
+			case 'posts_grid':
+				$content = array(
+					'count'    => max( 1, min( 12, absint( $c['count'] ?? 3 ) ) ),
+					'category' => sanitize_title( $c['category'] ?? '' ),
+					'columns'  => max( 1, min( 3, absint( $c['columns'] ?? 3 ) ) ),
 				);
 				break;
 		}
