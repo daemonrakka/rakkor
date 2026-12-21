@@ -27,6 +27,28 @@
         return { id: uid('w'), type, content: { text: 'Appel à l’action', url: '#', target: '_self', align: 'left' }, style: { ...baseStyle, color: '#FFFFFF', backgroundColor: '#F97316', borderRadius: '9999px', gradientBorder: true, padding: '12px 24px' }, advanced: baseAdv };
       case 'posts_grid':
         return { id: uid('w'), type, content: { count: 3, category: '', columns: 3 }, style: baseStyle, advanced: baseAdv };
+      case 'carousel':
+        return {
+          id: uid('w'),
+          type,
+          content: {
+            slides: [
+              { url: '', attachmentId: 0, alt: 'Diapositive 1', link: '', target: '_self' },
+              { url: '', attachmentId: 0, alt: 'Diapositive 2', link: '', target: '_self' },
+              { url: '', attachmentId: 0, alt: 'Diapositive 3', link: '', target: '_self' },
+            ],
+            heightDesktop: '460px',
+            heightTablet: '360px',
+            heightMobile: '260px',
+            delay: 5,
+            speed: 650,
+            effect: 'classic-left',
+            fadeEnabled: false,
+            fadeDuration: 500,
+          },
+          style: { ...baseStyle, borderRadius: '18px' },
+          advanced: baseAdv,
+        };
       case 'spacer':
       default:
         return { id: uid('w'), type: 'spacer', content: { height: '24px', showDivider: true, dividerColor: '#F97316' }, style: baseStyle, advanced: baseAdv };
@@ -280,6 +302,27 @@
               previewCards += `<div style="padding:14px;border-radius:14px;background:rgba(16,11,34,0.55);border:1px solid rgba(249,115,22,0.55);"><div style="height:56px;border-radius:8px;background:linear-gradient(135deg,#4C1D95,#F97316);margin-bottom:8px;opacity:0.7;"></div><div style="font-weight:700;font-size:0.85rem;color:#fff;">Article #${k + 1}</div><div style="font-size:0.74rem;color:#CBD5E1;">Rendu dynamique WordPress</div></div>`;
             }
             inner.innerHTML = `<div style="font-size:0.76rem;color:#FBBF24;font-weight:700;margin-bottom:8px;">Grille d'articles (${esc(w.content.count)} max • ${catLabel})</div><div class="rk-columns rk-columns--${cols}">${previewCards}</div>`;
+          } else if (w.type === 'carousel') {
+            const slides = Array.isArray(w.content.slides) && w.content.slides.length >= 3 ? w.content.slides : [];
+            const activeSlide = slides[0] || {};
+            const vpFrame = document.getElementById('canvasFrame');
+            let previewH = w.content.heightDesktop || '460px';
+            if (vpFrame && vpFrame.classList.contains('vp-tablet')) previewH = w.content.heightTablet || previewH;
+            if (vpFrame && vpFrame.classList.contains('vp-mobile')) previewH = w.content.heightMobile || previewH;
+            const dotsHtml = slides.map((_, idx) => `<span class="rk-carousel__dot ${idx === 0 ? 'is-active' : ''}"></span>`).join('');
+            const slideMedia = activeSlide.url
+              ? `<img class="rk-carousel__img" src="${esc(activeSlide.url)}" alt="${esc(activeSlide.alt)}" />`
+              : `<div class="rk-carousel__placeholder"><span>Carrousel (${slides.length} diapos • ${esc(w.content.effect)}${w.content.fadeEnabled ? ' + fade' : ''})</span></div>`;
+            inner.innerHTML = `
+              <div class="rk-carousel" style="height:${esc(previewH)};border-radius:${esc(w.style.borderRadius || '18px')};">
+                <div class="rk-carousel__track">
+                  <div class="rk-carousel__slide is-active">${slideMedia}</div>
+                </div>
+                <span class="rk-carousel__nav rk-carousel__nav--prev" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><polygon points="11,2 4,8 11,14" fill="currentColor"/></svg></span>
+                <span class="rk-carousel__nav rk-carousel__nav--next" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><polygon points="5,2 12,8 5,14" fill="currentColor"/></svg></span>
+                <div class="rk-carousel__dots">${dotsHtml}</div>
+              </div>
+            `;
           }
 
           wEl.appendChild(inner);
@@ -341,6 +384,7 @@
         { type: 'button', icon: '⬭', label: 'Bouton' },
         { type: 'spacer', icon: '↕', label: 'Espaceur' },
         { type: 'posts_grid', icon: '▦', label: 'Articles' },
+        { type: 'carousel', icon: '◫', label: 'Carrousel' },
       ];
       const grid = document.getElementById('widgetGrid');
       widgets.forEach((item) => {
@@ -524,6 +568,134 @@
         addField('Catégorie à afficher', mkSelect(obj.content.category || '', catOpts, (v) => obj.content.category = v));
         addField('Nombre d’articles (1 à 12)', mkText(obj.content.count || 3, (v) => obj.content.count = Math.max(1, Math.min(12, parseInt(v, 10) || 3)), 'number'));
         addField('Colonnes', mkSelect(obj.content.columns || 3, [[1, '1 colonne'], [2, '2 colonnes'], [3, '3 colonnes']], (v) => obj.content.columns = parseInt(v, 10)));
+      } else if (obj.type === 'carousel') {
+        if (!Array.isArray(obj.content.slides)) obj.content.slides = [];
+        while (obj.content.slides.length < 3) {
+          obj.content.slides.push({ url: '', attachmentId: 0, alt: `Diapositive ${obj.content.slides.length + 1}`, link: '', target: '_self' });
+        }
+
+        // Repeater: Slides (min 3, no upper limit)
+        const repHeader = document.createElement('div');
+        repHeader.style.cssText = 'font-size:0.74rem;font-weight:700;color:var(--rk-muted);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px;';
+        repHeader.textContent = `Diapositives (${obj.content.slides.length} — min. 3)`;
+        body.appendChild(repHeader);
+
+        const repList = document.createElement('div');
+        repList.className = 'rk-repeater-list';
+
+        obj.content.slides.forEach((slide, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rk-repeater-item';
+
+          const head = document.createElement('div');
+          head.className = 'rk-repeater-item__head';
+          const lbl = document.createElement('span');
+          lbl.textContent = `Diapositive #${idx + 1}`;
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'rk-mini-btn';
+          delBtn.textContent = '✕';
+          delBtn.title = obj.content.slides.length <= 3 ? 'Minimum 3 diapositives requis' : 'Supprimer cette diapositive';
+          delBtn.disabled = obj.content.slides.length <= 3;
+          delBtn.style.opacity = delBtn.disabled ? '0.35' : '1';
+          delBtn.onclick = () => {
+            if (obj.content.slides.length <= 3) return;
+            obj.content.slides.splice(idx, 1);
+            pushHistory();
+            renderAll();
+          };
+          head.append(lbl, delBtn);
+          card.appendChild(head);
+
+          if (slide.url) {
+            const thumb = document.createElement('img');
+            thumb.className = 'rk-repeater-item__thumb';
+            thumb.src = slide.url;
+            thumb.alt = slide.alt || '';
+            card.appendChild(thumb);
+          }
+
+          const mediaBtn = document.createElement('button');
+          mediaBtn.type = 'button';
+          mediaBtn.className = 'rk-btn';
+          mediaBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:8px;font-size:0.78rem;';
+          mediaBtn.textContent = slide.url ? 'Changer l’image (wp.media)' : 'Choisir une image (wp.media)';
+          mediaBtn.onclick = () => {
+            if (!window.wp || !window.wp.media) {
+              showToast('Médiathèque WP indisponible', true);
+              return;
+            }
+            const frame = window.wp.media({
+              title: `Image — Diapositive #${idx + 1}`,
+              button: { text: 'Utiliser cette image' },
+              multiple: false,
+              library: { type: 'image' },
+            });
+            frame.on('select', () => {
+              const att = frame.state().get('selection').first().toJSON();
+              slide.url = att.url || '';
+              slide.attachmentId = att.id || 0;
+              if (att.alt) slide.alt = att.alt;
+              pushHistory();
+              renderAll();
+            });
+            frame.open();
+          };
+          card.appendChild(mediaBtn);
+
+          const mkSubField = (labelText, inputEl) => {
+            const f = document.createElement('div');
+            f.className = 'rk-field';
+            f.style.marginBottom = '8px';
+            const l = document.createElement('label');
+            l.textContent = labelText;
+            f.append(l, inputEl);
+            card.appendChild(f);
+          };
+
+          mkSubField('Lien associé (URL)', mkText(slide.link || '', (v) => slide.link = v, 'url'));
+          mkSubField('Cible du lien', mkSelect(slide.target || '_self', [['_self', 'Onglet en cours (_self)'], ['_blank', 'Nouvel onglet (_blank)']], (v) => slide.target = v));
+          repList.appendChild(card);
+        });
+
+        body.appendChild(repList);
+
+        const addSlideBtn = document.createElement('button');
+        addSlideBtn.type = 'button';
+        addSlideBtn.className = 'rk-btn rk-btn--primary';
+        addSlideBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:16px;';
+        addSlideBtn.textContent = '+ Ajouter une diapositive';
+        addSlideBtn.onclick = () => {
+          obj.content.slides.push({ url: '', attachmentId: 0, alt: `Diapositive ${obj.content.slides.length + 1}`, link: '', target: '_self' });
+          pushHistory();
+          renderAll();
+        };
+        body.appendChild(addSlideBtn);
+
+        // Responsive Heights (Desktop, Tablet, Mobile — px, vh or %)
+        addField('Hauteur Desktop (px, vh, %)', mkText(obj.content.heightDesktop || '460px', (v) => obj.content.heightDesktop = v));
+        addField('Hauteur Tablette (px, vh, %)', mkText(obj.content.heightTablet || '360px', (v) => obj.content.heightTablet = v));
+        addField('Hauteur Mobile (px, vh, %)', mkText(obj.content.heightMobile || '260px', (v) => obj.content.heightMobile = v));
+
+        // Timer delay & transition speed
+        addField('Délai d’affichage (secondes, 1 à 60)', mkText(obj.content.delay || 5, (v) => obj.content.delay = Math.max(1, Math.min(60, parseInt(v, 10) || 5)), 'number'));
+        addField('Durée de transition (ms)', mkText(obj.content.speed || 650, (v) => obj.content.speed = Math.max(150, Math.min(3000, parseInt(v, 10) || 650)), 'number'));
+
+        // Transition Effect selector
+        addField('Effet de transition', mkSelect(obj.content.effect || 'classic-left', [
+          ['classic-left', 'Classique — Glissé gauche'],
+          ['classic-right', 'Classique — Glissé droite'],
+          ['classic-up', 'Classique — Glissé haut'],
+          ['classic-down', 'Classique — Glissé bas'],
+          ['diagonal-tl-br', 'Diagonale — Haut-gauche → Bas-droite'],
+          ['diagonal-br-tl', 'Diagonale — Bas-droite → Haut-gauche'],
+          ['crashzoom-in', 'CrashZoom — Zoom avant'],
+          ['crashzoom-out', 'CrashZoom — Zoom arrière'],
+        ], (v) => obj.content.effect = v));
+
+        // Cumulative Crossfade
+        mkCheckbox('Activer le fondu enchaîné (Crossfade)', !!obj.content.fadeEnabled, (v) => obj.content.fadeEnabled = v);
+        addField('Durée du fondu enchaîné (ms)', mkText(obj.content.fadeDuration || 500, (v) => obj.content.fadeDuration = Math.max(100, Math.min(3000, parseInt(v, 10) || 500)), 'number'));
       }
     } else if (activeTab === 'style') {
       if (obj.style.color !== undefined) addField('Couleur du texte', mkColor(obj.style.color, (v) => obj.style.color = v));
@@ -622,6 +794,7 @@
       const frame = document.getElementById('canvasFrame');
       frame.classList.remove('vp-desktop', 'vp-tablet', 'vp-mobile');
       frame.classList.add('vp-' + btn.dataset.vp);
+      renderCanvas();
     };
   });
 

@@ -600,3 +600,37 @@ body.admin_page_rakkor-editor #wpbody-content {
 }
 .rk-toast.is-error { background: #EF4444; }
 .rk-toast.is-visible { opacity: 1; transform: translateY(0); }
+
+/* Repeater items (Carousel slides) */
+.rk-repeater-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rk-repeater-item {
+  background: var(--rk-bg-dark);
+  border: 1px solid var(--rk-border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.rk-repeater-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--rk-accent-light);
+}
+
+.rk-repeater-item__thumb {
+  width: 100%;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 7px;
+  margin-bottom: 8px;
+  border: 1px solid var(--rk-border);
+}

@@ -367,9 +367,16 @@ class Rakkor_Admin {
 		);
 
 		wp_enqueue_style(
+			'rakkor-carousel-core',
+			RAKKOR_PLUGIN_URL . 'assets/css/carousel-core.css',
+			array( 'rakkor-frontend' ),
+			RAKKOR_VERSION
+		);
+
+		wp_enqueue_style(
 			'rakkor-editor',
 			RAKKOR_PLUGIN_URL . 'assets/css/editor.css',
-			array( 'rakkor-frontend' ),
+			array( 'rakkor-frontend', 'rakkor-carousel-core' ),
 			RAKKOR_VERSION
 		);
 

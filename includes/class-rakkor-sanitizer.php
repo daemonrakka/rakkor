@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Rakkor_Sanitizer {
 
-	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer', 'posts_grid' );
+	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer', 'posts_grid', 'carousel' );
 	const ALLOWED_TAGS    = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' );
 	const ALLOWED_ALIGNS  = array( 'left', 'center', 'right' );
 	const ALLOWED_TARGETS = array( '_self', '_blank' );
@@ -189,6 +189,10 @@ class Rakkor_Sanitizer {
 					'category' => sanitize_title( $c['category'] ?? '' ),
 					'columns'  => max( 1, min( 3, absint( $c['columns'] ?? 3 ) ) ),
 				);
+				break;
+
+			case 'carousel':
+				$content = Rakkor_Carousel_Widget::sanitize_content( $c );
 				break;
 		}
 

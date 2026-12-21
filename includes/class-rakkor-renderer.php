@@ -33,29 +33,34 @@ class Rakkor_Renderer {
 	 * Enqueue minimal CSS only on pages built with Rakkor (zero JS).
 	 */
 	public static function enqueue_frontend_styles() {
-		$should_load = false;
+		$target_id = 0;
 
 		if ( is_singular() ) {
 			$post_id = get_queried_object_id();
 			if ( $post_id && self::is_enabled( $post_id ) ) {
-				$should_load = true;
+				$target_id = $post_id;
 			}
 		}
 
-		if ( ! $should_load && is_front_page() ) {
+		if ( ! $target_id && is_front_page() ) {
 			$source_id = absint( get_theme_mod( 'lynxhub_home_rakkor_page', 0 ) );
 			if ( $source_id && self::is_enabled( $source_id ) ) {
-				$should_load = true;
+				$target_id = $source_id;
 			}
 		}
 
-		if ( $should_load ) {
+		if ( $target_id ) {
 			wp_enqueue_style(
 				'rakkor-frontend',
 				RAKKOR_PLUGIN_URL . 'assets/css/frontend.css',
 				array(),
 				RAKKOR_VERSION
 			);
+
+			$raw     = get_post_meta( $target_id, RAKKOR_META_LAYOUT, true );
+			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
+			$layout  = Rakkor_Sanitizer::sanitize_layout( $decoded );
+			Rakkor_Carousel_Widget::enqueue_for_layout( $layout );
 		}
 	}
 
@@ -296,6 +301,10 @@ class Rakkor_Renderer {
 				}
 				$grid .= '</div>';
 				$inner = $grid;
+				break;
+
+			case 'carousel':
+				$inner = Rakkor_Carousel_Widget::render( $w );
 				break;
 		}
 
