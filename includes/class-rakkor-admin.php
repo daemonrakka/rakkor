@@ -380,10 +380,12 @@ class Rakkor_Admin {
 			RAKKOR_VERSION
 		);
 
+		Rakkor_Particles_Widget::enqueue_engine();
+
 		wp_enqueue_script(
 			'rakkor-editor',
 			RAKKOR_PLUGIN_URL . 'assets/js/editor.js',
-			array( 'jquery' ),
+			array( 'jquery', Rakkor_Particles_Widget::SCRIPT_HANDLE ),
 			RAKKOR_VERSION,
 			true
 		);

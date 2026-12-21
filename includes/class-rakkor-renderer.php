@@ -61,6 +61,7 @@ class Rakkor_Renderer {
 			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
 			$layout  = Rakkor_Sanitizer::sanitize_layout( $decoded );
 			Rakkor_Carousel_Widget::enqueue_for_layout( $layout );
+			Rakkor_Particles_Widget::enqueue_for_layout( $layout );
 		}
 	}
 
@@ -305,6 +306,10 @@ class Rakkor_Renderer {
 
 			case 'carousel':
 				$inner = Rakkor_Carousel_Widget::render( $w );
+				break;
+
+			case 'particles':
+				$inner = Rakkor_Particles_Widget::render( $w );
 				break;
 		}
 

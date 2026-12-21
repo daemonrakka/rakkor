@@ -49,6 +49,25 @@
           style: { ...baseStyle, borderRadius: '18px' },
           advanced: baseAdv,
         };
+      case 'particles':
+        return {
+          id: uid('w'),
+          type,
+          content: {
+            enabled: true,
+            type: 'snowflake',
+            emojis: '❄️, 🎄, ⭐, ⛄, 🔔, 🍬',
+            density: 50,
+            speed: 1.5,
+            sizeMin: 12,
+            sizeMax: 26,
+            wind: 0.8,
+            opacity: 0.85,
+            fullscreen: false,
+          },
+          style: baseStyle,
+          advanced: baseAdv,
+        };
       case 'spacer':
       default:
         return { id: uid('w'), type: 'spacer', content: { height: '24px', showDivider: true, dividerColor: '#F97316' }, style: baseStyle, advanced: baseAdv };
@@ -139,12 +158,22 @@
     renderAll();
   }
 
+  let editorParticleControllers = [];
+
+  function clearEditorParticles() {
+    editorParticleControllers.forEach((ctrl) => {
+      try { ctrl.destroy(); } catch (e) {}
+    });
+    editorParticleControllers = [];
+  }
+
   // =========================================================================
   // RENDER CANVAS
   // =========================================================================
   function renderCanvas() {
     const frame = document.getElementById('canvasFrame');
     if (!frame) return;
+    clearEditorParticles();
     frame.innerHTML = '';
 
     layout.sections.forEach((sec, sIdx) => {
@@ -323,6 +352,18 @@
                 <div class="rk-carousel__dots">${dotsHtml}</div>
               </div>
             `;
+          } else if (w.type === 'particles') {
+            const stateBadge = w.content.enabled ? 'ON' : 'OFF';
+            const modeLabel = w.content.fullscreen ? 'Plein écran (fixed)' : 'Conteneur section';
+            inner.innerHTML = `<div style="padding:10px 14px;border-radius:10px;background:rgba(15,10,32,0.45);border:1px dashed rgba(251,191,36,0.5);font-size:0.78rem;color:#E2E8F0;display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>❄️ <strong>Neige &amp; Particules</strong> (${esc(w.content.type)} • ${esc(modeLabel)})</span><span style="padding:2px 8px;border-radius:999px;background:${w.content.enabled ? '#10B981' : '#64748B'};color:#fff;font-weight:700;font-size:0.7rem;">${stateBadge}</span></div>`;
+            if (w.content.enabled && window.ParticlesEngine) {
+              const mountTarget = w.content.fullscreen ? frame : secEl;
+              window.requestAnimationFrame(() => {
+                if (!document.body.contains(mountTarget)) return;
+                const ctrl = window.ParticlesEngine.mount(mountTarget, Object.assign({}, w.content, { mode: 'container', enabled: true }));
+                editorParticleControllers.push(ctrl);
+              });
+            }
           }
 
           wEl.appendChild(inner);
@@ -385,6 +426,7 @@
         { type: 'spacer', icon: '↕', label: 'Espaceur' },
         { type: 'posts_grid', icon: '▦', label: 'Articles' },
         { type: 'carousel', icon: '◫', label: 'Carrousel' },
+        { type: 'particles', icon: '❄️', label: 'Neige & Noël' },
       ];
       const grid = document.getElementById('widgetGrid');
       widgets.forEach((item) => {
@@ -696,6 +738,49 @@
         // Cumulative Crossfade
         mkCheckbox('Activer le fondu enchaîné (Crossfade)', !!obj.content.fadeEnabled, (v) => obj.content.fadeEnabled = v);
         addField('Durée du fondu enchaîné (ms)', mkText(obj.content.fadeDuration || 500, (v) => obj.content.fadeDuration = Math.max(100, Math.min(3000, parseInt(v, 10) || 500)), 'number'));
+      } else if (obj.type === 'particles') {
+        mkCheckbox('Activer la chute de particules (ON / OFF)', obj.content.enabled !== false, (v) => obj.content.enabled = v);
+        mkCheckbox('Mode plein écran (position: fixed)', !!obj.content.fullscreen, (v) => obj.content.fullscreen = v);
+        addField('Type de particules', mkSelect(obj.content.type || 'snowflake', [
+          ['snowflake', 'Flocon de neige (vectoriel)'],
+          ['santa_hat', 'Bonnet de Noël (🎅)'],
+          ['gift', 'Cadeau (🎁)'],
+          ['emoji', 'Base d’emojis personnalisée'],
+        ], (v) => obj.content.type = v));
+
+        if ((obj.content.type || 'snowflake') === 'emoji') {
+          addField('Base d’emojis (séparés par des virgules)', mkText(obj.content.emojis || '❄️, 🎄, ⭐, ⛄, 🔔, 🍬', (v) => obj.content.emojis = v));
+        }
+
+        const mkRange = (val, min, max, step, onChange) => {
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
+          const rng = document.createElement('input');
+          rng.type = 'range';
+          rng.min = String(min);
+          rng.max = String(max);
+          rng.step = String(step);
+          rng.value = String(val);
+          rng.style.flex = '1';
+          const out = document.createElement('span');
+          out.style.cssText = 'font-size:0.8rem;font-weight:700;min-width:36px;text-align:right;color:var(--rk-accent-light);';
+          out.textContent = String(val);
+          rng.oninput = () => {
+            out.textContent = rng.value;
+            onChange(parseFloat(rng.value));
+            renderCanvas();
+          };
+          rng.onchange = () => pushHistory();
+          wrap.append(rng, out);
+          return wrap;
+        };
+
+        addField('Quantité / Densité (10 à 150)', mkRange(obj.content.density ?? 50, 10, 150, 5, (v) => obj.content.density = Math.round(v)));
+        addField('Vitesse de chute (0.3 à 5.0)', mkRange(obj.content.speed ?? 1.5, 0.3, 5.0, 0.1, (v) => obj.content.speed = v));
+        addField('Taille minimale (px)', mkText(obj.content.sizeMin ?? 12, (v) => obj.content.sizeMin = Math.max(8, Math.min(48, parseInt(v, 10) || 12)), 'number'));
+        addField('Taille maximale (px)', mkText(obj.content.sizeMax ?? 26, (v) => obj.content.sizeMax = Math.max(10, Math.min(64, parseInt(v, 10) || 26)), 'number'));
+        addField('Vent / Oscillation horizontale (0 à 3.0)', mkRange(obj.content.wind ?? 0.8, 0, 3.0, 0.1, (v) => obj.content.wind = v));
+        addField('Opacité (0.1 à 1.0)', mkRange(obj.content.opacity ?? 0.85, 0.1, 1.0, 0.05, (v) => obj.content.opacity = v));
       }
     } else if (activeTab === 'style') {
       if (obj.style.color !== undefined) addField('Couleur du texte', mkColor(obj.style.color, (v) => obj.style.color = v));
