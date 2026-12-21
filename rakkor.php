@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Rakkor
  * Plugin URI: https://lynxhub.cloud
- * Description: Constructeur de pages visuel (MVP modulaire) : éditeur plein écran drag & drop, import du contenu WordPress existant, stockage JSON structuré (_rakkor_layout) et rendu PHP pur sans JavaScript en frontend.
- * Version: 1.4.0
+ * Description: Constructeur de pages visuel modulaire (noyau) : éditeur plein écran drag & drop, stockage JSON (_rakkor_layout), rendu PHP léger sans JS visiteur et API d'extensions pour widgets additionnels.
+ * Version: 2.0.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * Author: Lynxhub
@@ -19,15 +19,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RAKKOR_VERSION', '1.4.0' );
+define( 'RAKKOR_VERSION', '2.0.0' );
 define( 'RAKKOR_PLUGIN_FILE', __FILE__ );
 define( 'RAKKOR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RAKKOR_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'RAKKOR_META_LAYOUT', '_rakkor_layout' );
 define( 'RAKKOR_META_ENABLED', '_rakkor_enabled' );
 
-require_once RAKKOR_PLUGIN_DIR . 'includes/widgets/class-rakkor-carousel-widget.php';
-require_once RAKKOR_PLUGIN_DIR . 'includes/widgets/class-rakkor-particles-widget.php';
 require_once RAKKOR_PLUGIN_DIR . 'includes/class-rakkor-sanitizer.php';
 require_once RAKKOR_PLUGIN_DIR . 'includes/class-rakkor-importer.php';
 require_once RAKKOR_PLUGIN_DIR . 'includes/class-rakkor-rest-api.php';
@@ -35,11 +33,16 @@ require_once RAKKOR_PLUGIN_DIR . 'includes/class-rakkor-renderer.php';
 require_once RAKKOR_PLUGIN_DIR . 'includes/class-rakkor-admin.php';
 
 /**
- * Bootstrap Rakkor modules.
+ * Bootstrap Rakkor core and notify add-on plugins.
  */
 function rakkor_bootstrap() {
 	Rakkor_REST_API::init();
 	Rakkor_Renderer::init();
 	Rakkor_Admin::init();
+
+	/**
+	 * Fires once Rakkor core is loaded so external add-ons can register widgets.
+	 */
+	do_action( 'rakkor_loaded' );
 }
-add_action( 'plugins_loaded', 'rakkor_bootstrap' );
+add_action( 'plugins_loaded', 'rakkor_bootstrap', 10 );

@@ -367,25 +367,16 @@ class Rakkor_Admin {
 		);
 
 		wp_enqueue_style(
-			'rakkor-carousel-core',
-			RAKKOR_PLUGIN_URL . 'assets/css/carousel-core.css',
+			'rakkor-editor',
+			RAKKOR_PLUGIN_URL . 'assets/css/editor.css',
 			array( 'rakkor-frontend' ),
 			RAKKOR_VERSION
 		);
 
-		wp_enqueue_style(
-			'rakkor-editor',
-			RAKKOR_PLUGIN_URL . 'assets/css/editor.css',
-			array( 'rakkor-frontend', 'rakkor-carousel-core' ),
-			RAKKOR_VERSION
-		);
-
-		Rakkor_Particles_Widget::enqueue_engine();
-
 		wp_enqueue_script(
 			'rakkor-editor',
 			RAKKOR_PLUGIN_URL . 'assets/js/editor.js',
-			array( 'jquery', Rakkor_Particles_Widget::SCRIPT_HANDLE ),
+			array( 'jquery' ),
 			RAKKOR_VERSION,
 			true
 		);
@@ -419,6 +410,13 @@ class Rakkor_Admin {
 				'categories' => $categories,
 			)
 		);
+
+		/**
+		 * Allows Rakkor add-on plugins to enqueue their editor scripts & styles.
+		 *
+		 * @param WP_Post $post Current post being edited.
+		 */
+		do_action( 'rakkor_enqueue_editor_assets', $post );
 	}
 
 	/**

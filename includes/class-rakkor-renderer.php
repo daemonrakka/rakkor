@@ -60,8 +60,7 @@ class Rakkor_Renderer {
 			$raw     = get_post_meta( $target_id, RAKKOR_META_LAYOUT, true );
 			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
 			$layout  = Rakkor_Sanitizer::sanitize_layout( $decoded );
-			Rakkor_Carousel_Widget::enqueue_for_layout( $layout );
-			Rakkor_Particles_Widget::enqueue_for_layout( $layout );
+			do_action( 'rakkor_enqueue_layout_assets', $layout );
 		}
 	}
 
@@ -304,12 +303,10 @@ class Rakkor_Renderer {
 				$inner = $grid;
 				break;
 
-			case 'carousel':
-				$inner = Rakkor_Carousel_Widget::render( $w );
-				break;
-
-			case 'particles':
-				$inner = Rakkor_Particles_Widget::render( $w );
+			default:
+				$inner = function_exists( 'apply_filters' )
+					? (string) apply_filters( 'rakkor_render_widget', '', $type, $w )
+					: '';
 				break;
 		}
 

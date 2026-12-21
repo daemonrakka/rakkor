@@ -11,10 +11,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Rakkor_Sanitizer {
 
-	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer', 'posts_grid', 'carousel', 'particles' );
+	const ALLOWED_WIDGETS = array( 'heading', 'text', 'image', 'button', 'spacer', 'posts_grid' );
 	const ALLOWED_TAGS    = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' );
 	const ALLOWED_ALIGNS  = array( 'left', 'center', 'right' );
 	const ALLOWED_TARGETS = array( '_self', '_blank' );
+
+	/**
+	 * Return core + add-on registered widget types.
+	 *
+	 * @return array
+	 */
+	public static function get_allowed_widgets() {
+		$widgets = self::ALLOWED_WIDGETS;
+		if ( function_exists( 'apply_filters' ) ) {
+			$widgets = apply_filters( 'rakkor_allowed_widgets', $widgets );
+		}
+		return is_array( $widgets ) ? $widgets : self::ALLOWED_WIDGETS;
+	}
 
 	/**
 	 * Sanitize a full Rakkor layout array.
@@ -128,7 +141,7 @@ class Rakkor_Sanitizer {
 	 */
 	private static function sanitize_widget( array $w ) {
 		$type = isset( $w['type'] ) ? sanitize_key( $w['type'] ) : '';
-		if ( ! in_array( $type, self::ALLOWED_WIDGETS, true ) ) {
+		if ( ! in_array( $type, self::get_allowed_widgets(), true ) ) {
 			return null;
 		}
 
@@ -191,12 +204,13 @@ class Rakkor_Sanitizer {
 				);
 				break;
 
-			case 'carousel':
-				$content = Rakkor_Carousel_Widget::sanitize_content( $c );
-				break;
-
-			case 'particles':
-				$content = Rakkor_Particles_Widget::sanitize_content( $c );
+			default:
+				$content = function_exists( 'apply_filters' )
+					? apply_filters( 'rakkor_sanitize_widget_content', array(), $type, $c )
+					: array();
+				if ( ! is_array( $content ) ) {
+					$content = array();
+				}
 				break;
 		}
 

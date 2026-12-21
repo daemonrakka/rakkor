@@ -1,6 +1,7 @@
 /**
- * Rakkor Visual Page Builder — WordPress Editor Engine (ES6+)
- * Connects to /wp-json/rakkor/v1/layout/{id} with X-WP-Nonce and wp.media.
+ * Rakkor Visual Page Builder — Core Editor Engine (v2.0.0)
+ * Exposes window.RakkorEditor so add-on plugins (e.g. Rakkor - Carrousel,
+ * Rakkor - SnowMore Particules) can register custom widgets cleanly.
  */
 (function () {
   'use strict';
@@ -9,6 +10,9 @@
   const uid = (prefix) => prefix + '_' + Math.random().toString(36).slice(2, 8);
   const headingSizes = { h1: '42px', h2: '32px', h3: '24px', h4: '20px', h5: '18px', h6: '16px' };
 
+  const addonWidgets = {};
+  const beforeRenderHooks = [];
+
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
@@ -16,6 +20,11 @@
   function createWidget(type) {
     const baseStyle = { padding: '0px', margin: '0px', backgroundColor: 'transparent', borderRadius: '0px', gradientBorder: false };
     const baseAdv = { cssId: '', cssClass: '' };
+
+    if (addonWidgets[type] && typeof addonWidgets[type].create === 'function') {
+      return addonWidgets[type].create({ uid, baseStyle: { ...baseStyle }, baseAdv: { ...baseAdv } });
+    }
+
     switch (type) {
       case 'heading':
         return { id: uid('w'), type, content: { text: 'Nouveau titre', tag: 'h2', align: 'left' }, style: { ...baseStyle, color: '#FFFFFF', fontSize: '32px' }, advanced: baseAdv };
@@ -27,47 +36,6 @@
         return { id: uid('w'), type, content: { text: 'Appel à l’action', url: '#', target: '_self', align: 'left' }, style: { ...baseStyle, color: '#FFFFFF', backgroundColor: '#F97316', borderRadius: '9999px', gradientBorder: true, padding: '12px 24px' }, advanced: baseAdv };
       case 'posts_grid':
         return { id: uid('w'), type, content: { count: 3, category: '', columns: 3 }, style: baseStyle, advanced: baseAdv };
-      case 'carousel':
-        return {
-          id: uid('w'),
-          type,
-          content: {
-            slides: [
-              { url: '', attachmentId: 0, alt: 'Diapositive 1', link: '', target: '_self' },
-              { url: '', attachmentId: 0, alt: 'Diapositive 2', link: '', target: '_self' },
-              { url: '', attachmentId: 0, alt: 'Diapositive 3', link: '', target: '_self' },
-            ],
-            heightDesktop: '460px',
-            heightTablet: '360px',
-            heightMobile: '260px',
-            delay: 5,
-            speed: 650,
-            effect: 'classic-left',
-            fadeEnabled: false,
-            fadeDuration: 500,
-          },
-          style: { ...baseStyle, borderRadius: '18px' },
-          advanced: baseAdv,
-        };
-      case 'particles':
-        return {
-          id: uid('w'),
-          type,
-          content: {
-            enabled: true,
-            type: 'snowflake',
-            emojis: '❄️, 🎄, ⭐, ⛄, 🔔, 🍬',
-            density: 50,
-            speed: 1.5,
-            sizeMin: 12,
-            sizeMax: 26,
-            wind: 0.8,
-            opacity: 0.85,
-            fullscreen: false,
-          },
-          style: baseStyle,
-          advanced: baseAdv,
-        };
       case 'spacer':
       default:
         return { id: uid('w'), type: 'spacer', content: { height: '24px', showDivider: true, dividerColor: '#F97316' }, style: baseStyle, advanced: baseAdv };
@@ -96,7 +64,7 @@
 
   let layout = cfg.layout && Array.isArray(cfg.layout.sections)
     ? JSON.parse(JSON.stringify(cfg.layout))
-    : { version: '1.0.0', sections: [] };
+    : { version: '2.0.0', sections: [] };
 
   let selection = null;
   let activeTab = 'content';
@@ -158,13 +126,102 @@
     renderAll();
   }
 
-  let editorParticleControllers = [];
+  // Reusable Inspector Field Builders (shared with add-ons)
+  function buildHelpers(body) {
+    const addField = (label, inputEl) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'rk-field';
+      const lbl = document.createElement('label');
+      lbl.textContent = label;
+      wrap.append(lbl, inputEl);
+      body.appendChild(wrap);
+    };
 
-  function clearEditorParticles() {
-    editorParticleControllers.forEach((ctrl) => {
-      try { ctrl.destroy(); } catch (e) {}
-    });
-    editorParticleControllers = [];
+    const mkText = (val, onChange, type = 'text') => {
+      const inp = document.createElement('input');
+      inp.type = type;
+      inp.value = val ?? '';
+      inp.oninput = () => { onChange(inp.value); renderCanvas(); };
+      inp.onchange = () => pushHistory();
+      return inp;
+    };
+
+    const mkTextarea = (val, onChange) => {
+      const ta = document.createElement('textarea');
+      ta.value = val ?? '';
+      ta.oninput = () => { onChange(ta.value); renderCanvas(); };
+      ta.onchange = () => pushHistory();
+      return ta;
+    };
+
+    const mkColor = (val, onChange) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'rk-color-wrap';
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.value = /^#[0-9a-fA-F]{6}$/.test(String(val || '').trim()) ? val.trim() : '#ffffff';
+      const txt = document.createElement('input');
+      txt.type = 'text';
+      txt.value = val ?? '';
+      picker.oninput = () => { txt.value = picker.value; onChange(picker.value); renderCanvas(); };
+      picker.onchange = () => pushHistory();
+      txt.oninput = () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(txt.value.trim())) picker.value = txt.value.trim();
+        onChange(txt.value);
+        renderCanvas();
+      };
+      txt.onchange = () => pushHistory();
+      wrap.append(picker, txt);
+      return wrap;
+    };
+
+    const mkSelect = (val, opts, onChange) => {
+      const s = document.createElement('select');
+      opts.forEach(([v, l]) => {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = l;
+        if (String(v) === String(val)) o.selected = true;
+        s.appendChild(o);
+      });
+      s.onchange = () => { onChange(s.value); pushHistory(); renderAll(); };
+      return s;
+    };
+
+    const mkCheckbox = (label, checked, onChange) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'rk-checkbox';
+      const c = document.createElement('input');
+      c.type = 'checkbox';
+      c.checked = !!checked;
+      c.onchange = () => { onChange(c.checked); pushHistory(); renderAll(); };
+      lbl.append(c, document.createTextNode(label));
+      body.appendChild(lbl);
+    };
+
+    const mkRange = (val, min, max, step, onChange, suffix = '') => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
+      const rng = document.createElement('input');
+      rng.type = 'range';
+      rng.min = String(min);
+      rng.max = String(max);
+      rng.step = String(step);
+      rng.value = String(val);
+      rng.style.flex = '1';
+      const out = document.createElement('span');
+      out.style.cssText = 'font-size:0.8rem;font-weight:700;min-width:42px;text-align:right;color:var(--rk-accent-light);';
+      out.textContent = String(val) + suffix;
+      rng.oninput = () => {
+        out.textContent = rng.value + suffix;
+        onChange(parseFloat(rng.value));
+        renderCanvas();
+      };
+      rng.onchange = () => pushHistory();
+      wrap.append(rng, out);
+      return wrap;
+    };
+
+    return { addField, mkText, mkTextarea, mkColor, mkSelect, mkCheckbox, mkRange };
   }
 
   // =========================================================================
@@ -173,7 +230,11 @@
   function renderCanvas() {
     const frame = document.getElementById('canvasFrame');
     if (!frame) return;
-    clearEditorParticles();
+
+    beforeRenderHooks.forEach((fn) => {
+      try { fn(); } catch (e) {}
+    });
+
     frame.innerHTML = '';
 
     layout.sections.forEach((sec, sIdx) => {
@@ -307,7 +368,9 @@
           wEl.appendChild(wt);
 
           const inner = document.createElement('div');
-          if (w.type === 'heading') {
+          if (addonWidgets[w.type] && typeof addonWidgets[w.type].renderCanvas === 'function') {
+            addonWidgets[w.type].renderCanvas(inner, w, { frame, secEl, esc });
+          } else if (w.type === 'heading') {
             const tag = ['h1','h2','h3','h4','h5','h6'].includes(w.content.tag) ? w.content.tag : 'h2';
             inner.innerHTML = `<${tag} style="margin:0; text-align:${esc(w.content.align)}; color:${esc(w.style.color)}; font-size:${esc(w.style.fontSize)}; line-height:1.2;">${esc(w.content.text)}</${tag}>`;
           } else if (w.type === 'text') {
@@ -331,39 +394,6 @@
               previewCards += `<div style="padding:14px;border-radius:14px;background:rgba(16,11,34,0.55);border:1px solid rgba(249,115,22,0.55);"><div style="height:56px;border-radius:8px;background:linear-gradient(135deg,#4C1D95,#F97316);margin-bottom:8px;opacity:0.7;"></div><div style="font-weight:700;font-size:0.85rem;color:#fff;">Article #${k + 1}</div><div style="font-size:0.74rem;color:#CBD5E1;">Rendu dynamique WordPress</div></div>`;
             }
             inner.innerHTML = `<div style="font-size:0.76rem;color:#FBBF24;font-weight:700;margin-bottom:8px;">Grille d'articles (${esc(w.content.count)} max • ${catLabel})</div><div class="rk-columns rk-columns--${cols}">${previewCards}</div>`;
-          } else if (w.type === 'carousel') {
-            const slides = Array.isArray(w.content.slides) && w.content.slides.length >= 3 ? w.content.slides : [];
-            const activeSlide = slides[0] || {};
-            const vpFrame = document.getElementById('canvasFrame');
-            let previewH = w.content.heightDesktop || '460px';
-            if (vpFrame && vpFrame.classList.contains('vp-tablet')) previewH = w.content.heightTablet || previewH;
-            if (vpFrame && vpFrame.classList.contains('vp-mobile')) previewH = w.content.heightMobile || previewH;
-            const dotsHtml = slides.map((_, idx) => `<span class="rk-carousel__dot ${idx === 0 ? 'is-active' : ''}"></span>`).join('');
-            const slideMedia = activeSlide.url
-              ? `<img class="rk-carousel__img" src="${esc(activeSlide.url)}" alt="${esc(activeSlide.alt)}" />`
-              : `<div class="rk-carousel__placeholder"><span>Carrousel (${slides.length} diapos • ${esc(w.content.effect)}${w.content.fadeEnabled ? ' + fade' : ''})</span></div>`;
-            inner.innerHTML = `
-              <div class="rk-carousel" style="height:${esc(previewH)};border-radius:${esc(w.style.borderRadius || '18px')};">
-                <div class="rk-carousel__track">
-                  <div class="rk-carousel__slide is-active">${slideMedia}</div>
-                </div>
-                <span class="rk-carousel__nav rk-carousel__nav--prev" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><polygon points="11,2 4,8 11,14" fill="currentColor"/></svg></span>
-                <span class="rk-carousel__nav rk-carousel__nav--next" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><polygon points="5,2 12,8 5,14" fill="currentColor"/></svg></span>
-                <div class="rk-carousel__dots">${dotsHtml}</div>
-              </div>
-            `;
-          } else if (w.type === 'particles') {
-            const stateBadge = w.content.enabled ? 'ON' : 'OFF';
-            const modeLabel = w.content.fullscreen ? 'Plein écran (fixed)' : 'Conteneur section';
-            inner.innerHTML = `<div style="padding:10px 14px;border-radius:10px;background:rgba(15,10,32,0.45);border:1px dashed rgba(251,191,36,0.5);font-size:0.78rem;color:#E2E8F0;display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>❄️ <strong>Neige &amp; Particules</strong> (${esc(w.content.type)} • ${esc(modeLabel)})</span><span style="padding:2px 8px;border-radius:999px;background:${w.content.enabled ? '#10B981' : '#64748B'};color:#fff;font-weight:700;font-size:0.7rem;">${stateBadge}</span></div>`;
-            if (w.content.enabled && window.ParticlesEngine) {
-              const mountTarget = w.content.fullscreen ? frame : secEl;
-              window.requestAnimationFrame(() => {
-                if (!document.body.contains(mountTarget)) return;
-                const ctrl = window.ParticlesEngine.mount(mountTarget, Object.assign({}, w.content, { mode: 'container', enabled: true }));
-                editorParticleControllers.push(ctrl);
-              });
-            }
           }
 
           wEl.appendChild(inner);
@@ -425,15 +455,19 @@
         { type: 'button', icon: '⬭', label: 'Bouton' },
         { type: 'spacer', icon: '↕', label: 'Espaceur' },
         { type: 'posts_grid', icon: '▦', label: 'Articles' },
-        { type: 'carousel', icon: '◫', label: 'Carrousel' },
-        { type: 'particles', icon: '❄️', label: 'Neige & Noël' },
       ];
+
+      Object.keys(addonWidgets).forEach((key) => {
+        const aw = addonWidgets[key];
+        widgets.push({ type: key, icon: aw.icon || '✦', label: aw.label || key });
+      });
+
       const grid = document.getElementById('widgetGrid');
       widgets.forEach((item) => {
         const tile = document.createElement('div');
         tile.className = 'rk-widget-tile';
         tile.draggable = true;
-        tile.innerHTML = `<span class="rk-widget-tile__icon">${item.icon}</span><span class="rk-widget-tile__label">${item.label}</span>`;
+        tile.innerHTML = `<span class="rk-widget-tile__icon">${item.icon}</span><span class="rk-widget-tile__label">${esc(item.label)}</span>`;
         tile.addEventListener('dragstart', () => { dragPayload = { source: 'library', widgetType: item.type }; });
         tile.addEventListener('click', () => {
           if (layout.sections.length === 0) layout.sections.push(createSection(1));
@@ -469,72 +503,13 @@
     backBtn.style.display = 'inline-flex';
     tabsEl.style.display = 'grid';
     tabsEl.querySelectorAll('.rk-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === activeTab));
-    titleEl.textContent = sel.kind === 'section' ? 'Réglages Section' : `Widget : ${sel.obj.type}`;
+    const addonMeta = sel.kind === 'widget' ? addonWidgets[sel.obj.type] : null;
+    titleEl.textContent = sel.kind === 'section' ? 'Réglages Section' : `Widget : ${(addonMeta && addonMeta.label) || sel.obj.type}`;
     body.innerHTML = '';
 
     const obj = sel.obj;
-
-    const addField = (label, inputEl) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'rk-field';
-      const lbl = document.createElement('label');
-      lbl.textContent = label;
-      wrap.append(lbl, inputEl);
-      body.appendChild(wrap);
-    };
-
-    const mkText = (val, onChange, type = 'text') => {
-      const inp = document.createElement('input');
-      inp.type = type;
-      inp.value = val ?? '';
-      inp.oninput = () => { onChange(inp.value); renderCanvas(); };
-      inp.onchange = () => pushHistory();
-      return inp;
-    };
-
-    const mkColor = (val, onChange) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'rk-color-wrap';
-      const picker = document.createElement('input');
-      picker.type = 'color';
-      picker.value = /^#[0-9a-fA-F]{6}$/.test(String(val || '').trim()) ? val.trim() : '#ffffff';
-      const txt = document.createElement('input');
-      txt.type = 'text';
-      txt.value = val ?? '';
-      picker.oninput = () => { txt.value = picker.value; onChange(picker.value); renderCanvas(); };
-      picker.onchange = () => pushHistory();
-      txt.oninput = () => {
-        if (/^#[0-9a-fA-F]{6}$/.test(txt.value.trim())) picker.value = txt.value.trim();
-        onChange(txt.value);
-        renderCanvas();
-      };
-      txt.onchange = () => pushHistory();
-      wrap.append(picker, txt);
-      return wrap;
-    };
-
-    const mkSelect = (val, opts, onChange) => {
-      const s = document.createElement('select');
-      opts.forEach(([v, l]) => {
-        const o = document.createElement('option');
-        o.value = v; o.textContent = l;
-        if (String(v) === String(val)) o.selected = true;
-        s.appendChild(o);
-      });
-      s.onchange = () => { onChange(s.value); pushHistory(); renderAll(); };
-      return s;
-    };
-
-    const mkCheckbox = (label, checked, onChange) => {
-      const lbl = document.createElement('label');
-      lbl.className = 'rk-checkbox';
-      const c = document.createElement('input');
-      c.type = 'checkbox';
-      c.checked = !!checked;
-      c.onchange = () => { onChange(c.checked); pushHistory(); renderCanvas(); };
-      lbl.append(c, document.createTextNode(label));
-      body.appendChild(lbl);
-    };
+    const helpers = buildHelpers(body);
+    const { addField, mkText, mkTextarea, mkColor, mkSelect, mkCheckbox } = helpers;
 
     if (activeTab === 'content') {
       if (sel.kind === 'section') {
@@ -547,6 +522,8 @@
             extra.forEach((ec) => obj.columns[n - 1].widgets.push(...ec.widgets));
           }
         }));
+      } else if (addonMeta && typeof addonMeta.renderInspector === 'function') {
+        addonMeta.renderInspector(body, obj, helpers, { pushHistory, renderAll, renderCanvas, showToast, cfg });
       } else if (obj.type === 'heading') {
         addField('Texte du titre', mkText(obj.content.text, (v) => obj.content.text = v));
         addField('Balise HTML (adapte la taille)', mkSelect(obj.content.tag, ['h1','h2','h3','h4','h5','h6'].map((h) => [h, `${h.toUpperCase()} (${headingSizes[h]})`]), (v) => {
@@ -555,31 +532,20 @@
         }));
         addField('Alignement', mkSelect(obj.content.align, [['left','Gauche'],['center','Centré'],['right','Droite']], (v) => obj.content.align = v));
       } else if (obj.type === 'text') {
-        const ta = document.createElement('textarea');
-        ta.value = obj.content.html;
-        ta.oninput = () => { obj.content.html = ta.value; renderCanvas(); };
-        ta.onchange = () => pushHistory();
-        addField('Contenu HTML / Texte riche', ta);
+        addField('Contenu HTML / Texte riche', mkTextarea(obj.content.html, (v) => obj.content.html = v));
         addField('Alignement', mkSelect(obj.content.align, [['left','Gauche'],['center','Centré'],['right','Droite']], (v) => obj.content.align = v));
       } else if (obj.type === 'image') {
         const mediaBtn = document.createElement('button');
         mediaBtn.type = 'button';
         mediaBtn.className = 'rk-btn rk-btn--primary';
-        mediaBtn.style.width = '100%';
-        mediaBtn.style.justifyContent = 'center';
-        mediaBtn.style.marginBottom = '10px';
+        mediaBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:10px;';
         mediaBtn.textContent = 'Choisir depuis la Médiathèque WP';
         mediaBtn.onclick = () => {
           if (!window.wp || !window.wp.media) {
             showToast('Médiathèque WP indisponible', true);
             return;
           }
-          const frame = window.wp.media({
-            title: 'Sélectionner une image',
-            button: { text: 'Utiliser cette image' },
-            multiple: false,
-            library: { type: 'image' },
-          });
+          const frame = window.wp.media({ title: 'Sélectionner une image', button: { text: 'Utiliser cette image' }, multiple: false, library: { type: 'image' } });
           frame.on('select', () => {
             const att = frame.state().get('selection').first().toJSON();
             obj.content.url = att.url || '';
@@ -610,177 +576,6 @@
         addField('Catégorie à afficher', mkSelect(obj.content.category || '', catOpts, (v) => obj.content.category = v));
         addField('Nombre d’articles (1 à 12)', mkText(obj.content.count || 3, (v) => obj.content.count = Math.max(1, Math.min(12, parseInt(v, 10) || 3)), 'number'));
         addField('Colonnes', mkSelect(obj.content.columns || 3, [[1, '1 colonne'], [2, '2 colonnes'], [3, '3 colonnes']], (v) => obj.content.columns = parseInt(v, 10)));
-      } else if (obj.type === 'carousel') {
-        if (!Array.isArray(obj.content.slides)) obj.content.slides = [];
-        while (obj.content.slides.length < 3) {
-          obj.content.slides.push({ url: '', attachmentId: 0, alt: `Diapositive ${obj.content.slides.length + 1}`, link: '', target: '_self' });
-        }
-
-        // Repeater: Slides (min 3, no upper limit)
-        const repHeader = document.createElement('div');
-        repHeader.style.cssText = 'font-size:0.74rem;font-weight:700;color:var(--rk-muted);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px;';
-        repHeader.textContent = `Diapositives (${obj.content.slides.length} — min. 3)`;
-        body.appendChild(repHeader);
-
-        const repList = document.createElement('div');
-        repList.className = 'rk-repeater-list';
-
-        obj.content.slides.forEach((slide, idx) => {
-          const card = document.createElement('div');
-          card.className = 'rk-repeater-item';
-
-          const head = document.createElement('div');
-          head.className = 'rk-repeater-item__head';
-          const lbl = document.createElement('span');
-          lbl.textContent = `Diapositive #${idx + 1}`;
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'rk-mini-btn';
-          delBtn.textContent = '✕';
-          delBtn.title = obj.content.slides.length <= 3 ? 'Minimum 3 diapositives requis' : 'Supprimer cette diapositive';
-          delBtn.disabled = obj.content.slides.length <= 3;
-          delBtn.style.opacity = delBtn.disabled ? '0.35' : '1';
-          delBtn.onclick = () => {
-            if (obj.content.slides.length <= 3) return;
-            obj.content.slides.splice(idx, 1);
-            pushHistory();
-            renderAll();
-          };
-          head.append(lbl, delBtn);
-          card.appendChild(head);
-
-          if (slide.url) {
-            const thumb = document.createElement('img');
-            thumb.className = 'rk-repeater-item__thumb';
-            thumb.src = slide.url;
-            thumb.alt = slide.alt || '';
-            card.appendChild(thumb);
-          }
-
-          const mediaBtn = document.createElement('button');
-          mediaBtn.type = 'button';
-          mediaBtn.className = 'rk-btn';
-          mediaBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:8px;font-size:0.78rem;';
-          mediaBtn.textContent = slide.url ? 'Changer l’image (wp.media)' : 'Choisir une image (wp.media)';
-          mediaBtn.onclick = () => {
-            if (!window.wp || !window.wp.media) {
-              showToast('Médiathèque WP indisponible', true);
-              return;
-            }
-            const frame = window.wp.media({
-              title: `Image — Diapositive #${idx + 1}`,
-              button: { text: 'Utiliser cette image' },
-              multiple: false,
-              library: { type: 'image' },
-            });
-            frame.on('select', () => {
-              const att = frame.state().get('selection').first().toJSON();
-              slide.url = att.url || '';
-              slide.attachmentId = att.id || 0;
-              if (att.alt) slide.alt = att.alt;
-              pushHistory();
-              renderAll();
-            });
-            frame.open();
-          };
-          card.appendChild(mediaBtn);
-
-          const mkSubField = (labelText, inputEl) => {
-            const f = document.createElement('div');
-            f.className = 'rk-field';
-            f.style.marginBottom = '8px';
-            const l = document.createElement('label');
-            l.textContent = labelText;
-            f.append(l, inputEl);
-            card.appendChild(f);
-          };
-
-          mkSubField('Lien associé (URL)', mkText(slide.link || '', (v) => slide.link = v, 'url'));
-          mkSubField('Cible du lien', mkSelect(slide.target || '_self', [['_self', 'Onglet en cours (_self)'], ['_blank', 'Nouvel onglet (_blank)']], (v) => slide.target = v));
-          repList.appendChild(card);
-        });
-
-        body.appendChild(repList);
-
-        const addSlideBtn = document.createElement('button');
-        addSlideBtn.type = 'button';
-        addSlideBtn.className = 'rk-btn rk-btn--primary';
-        addSlideBtn.style.cssText = 'width:100%;justify-content:center;margin-bottom:16px;';
-        addSlideBtn.textContent = '+ Ajouter une diapositive';
-        addSlideBtn.onclick = () => {
-          obj.content.slides.push({ url: '', attachmentId: 0, alt: `Diapositive ${obj.content.slides.length + 1}`, link: '', target: '_self' });
-          pushHistory();
-          renderAll();
-        };
-        body.appendChild(addSlideBtn);
-
-        // Responsive Heights (Desktop, Tablet, Mobile — px, vh or %)
-        addField('Hauteur Desktop (px, vh, %)', mkText(obj.content.heightDesktop || '460px', (v) => obj.content.heightDesktop = v));
-        addField('Hauteur Tablette (px, vh, %)', mkText(obj.content.heightTablet || '360px', (v) => obj.content.heightTablet = v));
-        addField('Hauteur Mobile (px, vh, %)', mkText(obj.content.heightMobile || '260px', (v) => obj.content.heightMobile = v));
-
-        // Timer delay & transition speed
-        addField('Délai d’affichage (secondes, 1 à 60)', mkText(obj.content.delay || 5, (v) => obj.content.delay = Math.max(1, Math.min(60, parseInt(v, 10) || 5)), 'number'));
-        addField('Durée de transition (ms)', mkText(obj.content.speed || 650, (v) => obj.content.speed = Math.max(150, Math.min(3000, parseInt(v, 10) || 650)), 'number'));
-
-        // Transition Effect selector
-        addField('Effet de transition', mkSelect(obj.content.effect || 'classic-left', [
-          ['classic-left', 'Classique — Glissé gauche'],
-          ['classic-right', 'Classique — Glissé droite'],
-          ['classic-up', 'Classique — Glissé haut'],
-          ['classic-down', 'Classique — Glissé bas'],
-          ['diagonal-tl-br', 'Diagonale — Haut-gauche → Bas-droite'],
-          ['diagonal-br-tl', 'Diagonale — Bas-droite → Haut-gauche'],
-          ['crashzoom-in', 'CrashZoom — Zoom avant'],
-          ['crashzoom-out', 'CrashZoom — Zoom arrière'],
-        ], (v) => obj.content.effect = v));
-
-        // Cumulative Crossfade
-        mkCheckbox('Activer le fondu enchaîné (Crossfade)', !!obj.content.fadeEnabled, (v) => obj.content.fadeEnabled = v);
-        addField('Durée du fondu enchaîné (ms)', mkText(obj.content.fadeDuration || 500, (v) => obj.content.fadeDuration = Math.max(100, Math.min(3000, parseInt(v, 10) || 500)), 'number'));
-      } else if (obj.type === 'particles') {
-        mkCheckbox('Activer la chute de particules (ON / OFF)', obj.content.enabled !== false, (v) => obj.content.enabled = v);
-        mkCheckbox('Mode plein écran (position: fixed)', !!obj.content.fullscreen, (v) => obj.content.fullscreen = v);
-        addField('Type de particules', mkSelect(obj.content.type || 'snowflake', [
-          ['snowflake', 'Flocon de neige (vectoriel)'],
-          ['santa_hat', 'Bonnet de Noël (🎅)'],
-          ['gift', 'Cadeau (🎁)'],
-          ['emoji', 'Base d’emojis personnalisée'],
-        ], (v) => obj.content.type = v));
-
-        if ((obj.content.type || 'snowflake') === 'emoji') {
-          addField('Base d’emojis (séparés par des virgules)', mkText(obj.content.emojis || '❄️, 🎄, ⭐, ⛄, 🔔, 🍬', (v) => obj.content.emojis = v));
-        }
-
-        const mkRange = (val, min, max, step, onChange) => {
-          const wrap = document.createElement('div');
-          wrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
-          const rng = document.createElement('input');
-          rng.type = 'range';
-          rng.min = String(min);
-          rng.max = String(max);
-          rng.step = String(step);
-          rng.value = String(val);
-          rng.style.flex = '1';
-          const out = document.createElement('span');
-          out.style.cssText = 'font-size:0.8rem;font-weight:700;min-width:36px;text-align:right;color:var(--rk-accent-light);';
-          out.textContent = String(val);
-          rng.oninput = () => {
-            out.textContent = rng.value;
-            onChange(parseFloat(rng.value));
-            renderCanvas();
-          };
-          rng.onchange = () => pushHistory();
-          wrap.append(rng, out);
-          return wrap;
-        };
-
-        addField('Quantité / Densité (10 à 150)', mkRange(obj.content.density ?? 50, 10, 150, 5, (v) => obj.content.density = Math.round(v)));
-        addField('Vitesse de chute (0.3 à 5.0)', mkRange(obj.content.speed ?? 1.5, 0.3, 5.0, 0.1, (v) => obj.content.speed = v));
-        addField('Taille minimale (px)', mkText(obj.content.sizeMin ?? 12, (v) => obj.content.sizeMin = Math.max(8, Math.min(48, parseInt(v, 10) || 12)), 'number'));
-        addField('Taille maximale (px)', mkText(obj.content.sizeMax ?? 26, (v) => obj.content.sizeMax = Math.max(10, Math.min(64, parseInt(v, 10) || 26)), 'number'));
-        addField('Vent / Oscillation horizontale (0 à 3.0)', mkRange(obj.content.wind ?? 0.8, 0, 3.0, 0.1, (v) => obj.content.wind = v));
-        addField('Opacité (0.1 à 1.0)', mkRange(obj.content.opacity ?? 0.85, 0.1, 1.0, 0.05, (v) => obj.content.opacity = v));
       }
     } else if (activeTab === 'style') {
       if (obj.style.color !== undefined) addField('Couleur du texte', mkColor(obj.style.color, (v) => obj.style.color = v));
@@ -806,7 +601,7 @@
   }
 
   // =========================================================================
-  // SAVE TO WORDPRESS REST API (DRAFT OR PUBLISH + TITLE)
+  // SAVE TO WORDPRESS REST API
   // =========================================================================
   async function saveToWordPress(targetStatus) {
     const btnPublish = document.getElementById('btnSave');
@@ -833,27 +628,16 @@
           'Content-Type': 'application/json',
           'X-WP-Nonce': cfg.nonce || '',
         },
-        body: JSON.stringify({
-          layout,
-          enabled,
-          title,
-          status: targetStatus,
-        }),
+        body: JSON.stringify({ layout, enabled, title, status: targetStatus }),
       });
       const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.message || 'Erreur HTTP ' + resp.status);
-      }
+      if (!resp.ok) throw new Error(data.message || 'Erreur HTTP ' + resp.status);
       if (data.layout) {
         layout = data.layout;
         renderAll();
       }
-      if (data.viewUrl && viewLink) {
-        viewLink.href = data.viewUrl;
-      }
-      if (data.postStatus === 'publish' && btnPublish) {
-        btnPublish.textContent = 'Mettre à jour';
-      }
+      if (data.viewUrl && viewLink) viewLink.href = data.viewUrl;
+      if (data.postStatus === 'publish' && btnPublish) btnPublish.textContent = 'Mettre à jour';
       showToast(targetStatus === 'publish' ? 'Publié / Mis à jour ✓' : 'Brouillon enregistré ✓');
     } catch (err) {
       showToast('Erreur : ' + err.message, true);
@@ -862,6 +646,25 @@
       if (btnDraft) btnDraft.disabled = false;
     }
   }
+
+  // Public Extension API for Rakkor Add-on Plugins
+  window.RakkorEditor = {
+    registerWidget(type, definition) {
+      if (typeof type === 'string' && definition) {
+        addonWidgets[type] = definition;
+        renderAll();
+      }
+    },
+    onBeforeRenderCanvas(fn) {
+      if (typeof fn === 'function') beforeRenderHooks.push(fn);
+    },
+    renderAll,
+    renderCanvas,
+    pushHistory,
+    showToast,
+    esc,
+    uid,
+  };
 
   // Wire toolbar controls
   document.getElementById('btnBackToWidgets').onclick = () => { selection = null; renderAll(); };
@@ -922,7 +725,6 @@
     }
   };
 
-  // Auto-enable Rakkor checkbox on first edit if layout was empty
   if (layout.sections.length === 0) {
     const toggle = document.getElementById('rkEnabledToggle');
     if (toggle) toggle.checked = true;
